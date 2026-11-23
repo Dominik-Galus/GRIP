@@ -1,0 +1,41 @@
+{
+  "_comment": "Evaluation protocol of the paper for this scenario and model family. model_id is informational (the training script owns the model). The paper's runs start from FLUX.1-dev fine-tuned on Imagenette training images. Pick the base method with EvalConfig.from_json(path, output_dir=..., method=...).",
+  "scenario": "imagenette",
+  "family": "flux",
+  "model_id": "black-forest-labs/FLUX.1-dev",
+  "data_dir": "data/imagenette",
+  "retain_prompts": "retain_prompts.json",
+  "forget_prompts": "forget_prompts.json",
+  "reference_dir": "reference",
+  "reference_stats": "fid_stats_512.npz",
+  "primary_reference": "imagenette",
+  "images_per_eval": {
+    "imagenette": 1500
+  },
+  "forget_images_per_eval": 200,
+  "seed": 42,
+  "sampler": {
+    "num_inference_steps": 28,
+    "guidance_scale": 3.5,
+    "height": 512,
+    "width": 512,
+    "scheduler": "default",
+    "batch_size": 8,
+    "max_sequence_length": 512
+  },
+  "eval_precision": "bf16",
+  "fid_tau": 5.0,
+  "clip_model_id": "openai/clip-vit-base-patch32",
+  "forget_recognizer": "imagenet_resnet50",
+  "device": "cuda",
+  "methods": {
+    "esd_x": {
+      "total_steps": 2000,
+      "schedule": "50"
+    },
+    "unhype": {
+      "total_steps": 4000,
+      "schedule": "10x150,50x600,200"
+    }
+  }
+}

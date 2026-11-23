@@ -1,0 +1,42 @@
+{
+  "_comment": "Evaluation protocol of the paper for this scenario and model family. model_id is informational (the training script owns the model). The paper's runs start from the released FLUX.1-dev weights. Pick the base method with EvalConfig.from_json(path, output_dir=..., method=...).",
+  "scenario": "celebrity",
+  "family": "flux",
+  "model_id": "black-forest-labs/FLUX.1-dev",
+  "data_dir": "data/celebrity",
+  "retain_prompts": "retain_prompts.json",
+  "forget_prompts": "forget_prompts.json",
+  "reference_dir": "reference",
+  "reference_stats": "fid_stats_512.npz",
+  "primary_reference": "coco_car_free",
+  "images_per_eval": {
+    "coco_car_free": 1500,
+    "concepts": 100
+  },
+  "forget_images_per_eval": 200,
+  "seed": 42,
+  "sampler": {
+    "num_inference_steps": 28,
+    "guidance_scale": 3.5,
+    "height": 512,
+    "width": 512,
+    "scheduler": "default",
+    "batch_size": 8,
+    "max_sequence_length": 512
+  },
+  "eval_precision": "bf16",
+  "fid_tau": 5.0,
+  "clip_model_id": "openai/clip-vit-base-patch32",
+  "forget_recognizer": "gcd",
+  "device": "cuda",
+  "methods": {
+    "esd_x": {
+      "total_steps": 1000,
+      "schedule": "2x30,5x60,10x200,50"
+    },
+    "unhype": {
+      "total_steps": 1000,
+      "schedule": "2x40,5x100,25x300,50x600,100x1000"
+    }
+  }
+}

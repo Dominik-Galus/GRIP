@@ -1,0 +1,46 @@
+{
+  "_comment": "Evaluation protocol of the paper for this scenario and model family. model_id is informational (the training script owns the model). The paper's runs start from SD1.5 fine-tuned on COCO images (the COCO scenario's model). Pick the base method with EvalConfig.from_json(path, output_dir=..., method=...).",
+  "scenario": "celebrity",
+  "family": "sd",
+  "model_id": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+  "data_dir": "data/celebrity",
+  "retain_prompts": "retain_prompts.json",
+  "forget_prompts": "forget_prompts.json",
+  "reference_dir": "reference",
+  "reference_stats": "fid_stats_512.npz",
+  "primary_reference": "coco_car_free",
+  "images_per_eval": {
+    "coco_car_free": 3000,
+    "concepts": 100
+  },
+  "forget_images_per_eval": 300,
+  "seed": 42,
+  "sampler": {
+    "num_inference_steps": 25,
+    "guidance_scale": 3.0,
+    "height": 512,
+    "width": 512,
+    "scheduler": "dpmpp_2m",
+    "batch_size": 32,
+    "max_sequence_length": null
+  },
+  "eval_precision": "bf16",
+  "fid_tau": 5.0,
+  "clip_model_id": "openai/clip-vit-base-patch32",
+  "forget_recognizer": "gcd",
+  "device": "cuda",
+  "methods": {
+    "esd_x": {
+      "total_steps": 300,
+      "schedule": "2x30,5x100,10x200,25"
+    },
+    "salun": {
+      "total_steps": 600,
+      "schedule": "2x30,10@150"
+    },
+    "erasediff": {
+      "total_steps": 400,
+      "schedule": "2x30,5x100,10x200,25"
+    }
+  }
+}

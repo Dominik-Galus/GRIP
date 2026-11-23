@@ -1,0 +1,31 @@
+[project]
+name = "grip-unlearning"
+version = "0.1.0"
+description = "GRIP (Gradient-balanced Replay of Initial-model Performance) and continual evaluation of the stability gap in machine unlearning"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "numpy>=1.24",
+    "pillow>=9",
+    "clean-fid>=0.1.35",
+    "transformers>=4.40,<5",
+    "diffusers>=0.30",
+    "accelerate>=0.30",
+    "sentencepiece>=0.2",
+    "protobuf>=4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pyflakes>=3"]
+
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["grip", "stability_gap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
