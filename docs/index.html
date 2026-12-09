@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>What the Final Model Hides: The Stability Gap in Machine Unlearning</title>
+<meta name="description" content="Unlearning can temporarily destroy knowledge a model was supposed to keep, even when the final model looks fine. We identify this stability gap and propose GRIP to mitigate it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="What the Final Model Hides: Identifying the Stability Gap in Machine Unlearning">
+<meta property="og:description" content="Unlearning can temporarily destroy knowledge a model was supposed to keep, even when the final model looks fine. GRIP mitigates this stability gap.">
+<meta property="og:url" content="https://dominik-galus.github.io/GRIP/">
+<meta property="og:image" content="https://dominik-galus.github.io/GRIP/static/images/teaser.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 0 68 68'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M26 20 13 59M38 20 51 59' stroke='%2314181f' stroke-width='5'/%3E%3Cpath d='M21.6 33 13 59M42.4 33 51 59' stroke='%23009E73' stroke-width='12'/%3E%3C/g%3E%3Ccircle cx='32' cy='14' r='8.5' fill='%23fff' stroke='%2314181f' stroke-width='5'/%3E%3C/svg%3E">
+
+<link rel="stylesheet" href="static/katex/katex.min.css">
+<style>
+  @font-face {
+    font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+    src: url("static/fonts/InterVariable.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Inter"; font-style: italic; font-weight: 100 900; font-display: swap;
+    src: url("static/fonts/InterVariable-Italic.woff2") format("woff2");
+  }
+
+  :root {
+    --bg: #ffffff;
+    --bg-alt: #f5f7fa;
+    --surface: #ffffff;
+    --ink: #14181f;
+    --ink-2: #4a5361;
+    --ink-3: #6b7482;
+    --line: #e3e7ee;
+    --line-strong: #c9d0da;
+    --hover: #f0f3f7;
+    --base: #D55E00;
+    --grip: #009E73;
+    --base-ink: #a64700;
+    --grip-ink: #00704f;
+    --grip-wash: #e8f5f0;
+    --shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 20px rgba(16,24,40,.06);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --wide: 1120px;
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 68px; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16.5px/1.65 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: inherit; text-underline-offset: 3px; }
+
+  .wrap { max-width: var(--wide); margin: 0 auto; padding: 0 20px; }
+
+  nav.top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(255,255,255,.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav.top .wrap { display: flex; align-items: center; gap: 22px; height: 52px; overflow-x: auto; scrollbar-width: none; }
+  nav.top .wrap::-webkit-scrollbar { display: none; }
+  nav.top a { text-decoration: none; white-space: nowrap; }
+  nav.top .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: -0.01em; margin-right: auto; }
+  nav.top .brand svg { width: 22px; height: 22px; flex: none; }
+  nav.top .l { color: var(--ink-2); font-size: .9rem; }
+  nav.top .l:hover { color: var(--ink); }
+  nav.top .nav-code { font-size: .88rem; font-weight: 600; border: 1px solid var(--line-strong); padding: 4px 13px; border-radius: 999px; }
+  nav.top .nav-code:hover { background: var(--bg-alt); }
+
+  header.hero { padding: 64px 0 8px; text-align: center; }
+  .venue {
+    display: inline-block; font-size: .8rem; font-weight: 600; color: var(--ink-2);
+    background: var(--bg-alt); border: 1px solid var(--line); padding: 4px 13px; border-radius: 999px; margin: 0 0 22px;
+  }
+  h1 {
+    font-weight: 800; font-size: clamp(2.1rem, 5.6vw, 3.7rem); line-height: 1.08;
+    letter-spacing: -0.022em; margin: 0;
+  }
+  .subtitle {
+    font-weight: 650; font-size: clamp(1.2rem, 2.7vw, 1.85rem); line-height: 1.25;
+    letter-spacing: -0.015em; color: var(--ink-2); margin: 14px 0 0;
+  }
+  .authors {
+    list-style: none; padding: 0; margin: 32px 0 0;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 28px;
+    font-size: 1.1rem; font-weight: 600;
+  }
+  .authors sup, .affil sup { color: var(--ink-3); font-size: .68em; font-weight: 500; margin-left: 2px; }
+  .affil {
+    list-style: none; padding: 0; margin: 10px 0 0;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px;
+    font-size: .93rem; color: var(--ink-2);
+  }
+  .affil sup { margin: 0 3px 0 0; }
+
+  .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 30px 0 0; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 20px; border-radius: 999px;
+    background: var(--ink); color: #fff; border: 1px solid var(--ink);
+    font-size: .97rem; font-weight: 650; text-decoration: none; line-height: 1;
+    transition: transform .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn small { font-size: .86em; font-weight: 400; opacity: .7; }
+  .btn[aria-disabled="true"] {
+    background: transparent; color: var(--ink-3); border: 1px dashed var(--line-strong);
+    cursor: default; transform: none;
+  }
+  .btn[aria-disabled="true"] small { opacity: 1; }
+  .btn svg { width: 17px; height: 17px; flex: none; }
+
+  .logo {
+    display: block; font-weight: 900; font-size: clamp(3.6rem, 8vw, 5.2rem); line-height: 1; letter-spacing: -0.02em;
+    margin: 0; padding-top: .1em; white-space: nowrap; cursor: default;
+  }
+  .logo svg { height: .945em; width: .32em; margin: 0 .085em 0 .13em; overflow: visible; vertical-align: baseline; }
+  .logo .steel { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+  .logo .coil { fill: var(--bg-alt); stroke: var(--ink); stroke-width: 6.5; }
+  .logo .pin { fill: var(--ink); }
+  .logo .handle { fill: var(--grip); }
+  .logo .ridge { fill: none; stroke: rgba(255,255,255,.45); stroke-width: 2.6; stroke-linecap: round; }
+  .logo .arm { transform-origin: 22px 14px; transition: transform .3s cubic-bezier(.3,.7,.2,1); }
+  .logo.in .arm-l { animation: grip-l 1.5s .15s; }
+  .logo.in .arm-r { animation: grip-r 1.5s .15s; }
+  .logo:hover .arm-l { transform: rotate(4deg); }
+  .logo:hover .arm-r { transform: rotate(-4deg); }
+  @keyframes grip-l {
+    0%   { transform: rotate(0deg); animation-timing-function: cubic-bezier(.3,.6,.3,1); }
+    34%  { transform: rotate(7deg); animation-timing-function: linear; }
+    46%  { transform: rotate(7deg); animation-timing-function: cubic-bezier(.3,1.5,.4,1); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes grip-r {
+    0%   { transform: rotate(0deg); animation-timing-function: cubic-bezier(.3,.6,.3,1); }
+    34%  { transform: rotate(-7deg); animation-timing-function: linear; }
+    46%  { transform: rotate(-7deg); animation-timing-function: cubic-bezier(.3,1.5,.4,1); }
+    100% { transform: rotate(0deg); }
+  }
+
+  section { padding: 64px 0; }
+  section.alt { background: var(--bg-alt); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  section.teaser { padding: 36px 0 64px; }
+  h2 {
+    font-weight: 780; font-size: clamp(1.65rem, 3.3vw, 2.35rem);
+    line-height: 1.15; letter-spacing: -0.02em; margin: 0;
+  }
+  h2 .h2-sub { display: block; font-size: .5em; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; color: var(--ink-2); margin-top: 10px; }
+  h3 { font-size: 1.08rem; font-weight: 700; letter-spacing: -0.01em; margin: 34px 0 8px; }
+  p { margin: 0 0 16px; }
+  .label {
+    font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    margin: 0 0 10px; color: var(--ink-3);
+  }
+  .label.base { color: var(--base-ink); }
+  .label.grip { color: var(--grip-ink); }
+
+  .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 40px; align-items: start; }
+  .head > div > p:last-child { margin-bottom: 0; }
+  .head h3 { margin-top: 0; }
+
+  strong.b { color: var(--base-ink); }
+  .katex { font-size: 1.14em; }
+
+  .tldr {
+    background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--base);
+    border-radius: 12px; padding: 18px 22px; margin: 36px auto 0; max-width: 900px;
+    box-shadow: var(--shadow); font-size: 1.06rem;
+  }
+  .tldr p { margin: 0; }
+  .tldr b.tag { color: var(--base-ink); margin-right: 4px; }
+
+  .abstract {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 30px; max-width: 900px; margin: 0 auto;
+  }
+  .abstract h2 { font-size: 1.15rem; letter-spacing: -0.01em; margin-bottom: 10px; }
+  .abstract p { margin: 0; text-align: justify; }
+
+  figure { margin: 36px 0 0; }
+  figure .frame {
+    display: block; background: #fff; border: 1px solid var(--line);
+    border-radius: var(--radius); padding: clamp(10px, 2vw, 22px);
+  }
+  figure a.frame { cursor: zoom-in; }
+  figcaption { font-size: .9rem; line-height: 1.55; color: var(--ink-2); margin: 12px 0 0; max-width: 900px; }
+  figcaption b { color: var(--ink); font-weight: 650; }
+  .teaser figcaption { margin-left: auto; margin-right: auto; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: start; margin-top: 44px; }
+  .two figure { margin: 0; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 44px; align-items: start; margin-top: 52px; }
+  .split figure { margin: 0; }
+  .split h3:first-child { margin-top: 0; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 36px 0 0; }
+  .tile { background: var(--bg-alt); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 16px; }
+  .tile .value { font-size: 2.05rem; font-weight: 780; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .tile .value small { font-size: .5em; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+  .tile .label-text { font-size: .88rem; line-height: 1.45; color: var(--ink-2); margin-top: 8px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 34px; margin: 18px 0 0; padding: 0; }
+  .metrics div { padding: 12px 0; border-top: 1px solid var(--line); }
+  .metrics dt { font-weight: 650; font-size: .95rem; }
+  .metrics dd { margin: 2px 0 0; font-size: .92rem; color: var(--ink-2); line-height: 1.5; }
+
+  .mrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 40px; align-items: stretch; margin-top: 40px; }
+  .mrow h3 { margin-top: 0; }
+  .mrow p:last-child { margin-bottom: 0; }
+  .eq {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px 18px; overflow-x: auto; overflow-y: hidden; display: flex; font-size: 1.08rem;
+  }
+  .eq .katex-display { margin: auto; }
+  .eq .katex { font-size: 1.21em; }
+  ol.props { padding: 0; margin: 44px 0 0; list-style: none; counter-reset: p; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  ol.props li {
+    counter-increment: p; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; font-size: .93rem; line-height: 1.5; color: var(--ink-2);
+  }
+  ol.props li::before {
+    content: counter(p); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--grip-ink); color: #fff; font-weight: 700; font-size: .85rem; margin-bottom: 10px;
+  }
+  ol.props b { display: block; color: var(--ink); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 4px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: clamp(14px, 2.4vw, 26px); box-shadow: var(--shadow); margin-top: 40px;
+  }
+  .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 4px; }
+  .chart-title { font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
+  .chart-sub { font-size: .88rem; color: var(--ink-2); margin: 0 0 14px; }
+  .legend { display: flex; gap: 18px; font-size: .88rem; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.base { background: var(--base); }
+  .dot.grip { background: var(--grip); }
+
+  .plot { --labelw: 178px; position: relative; font-size: .88rem; }
+  .plot .grid { position: absolute; left: var(--labelw); right: 0; top: 0; bottom: 26px; pointer-events: none; }
+  .plot .grid i { position: absolute; top: 22px; bottom: 0; width: 1px; background: var(--line); }
+  .plot .grid i.tau { background: var(--ink-3); top: 20px; }
+  .plot .grid .tau-label {
+    position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap;
+    font-size: .78rem; color: var(--ink-2); line-height: 18px;
+  }
+  .plot .spacer { height: 22px; }
+  .plot .group {
+    position: relative; background: var(--surface); font-weight: 700; font-size: .86rem;
+    padding: 12px 0 4px; color: var(--ink);
+  }
+  .plot .group span { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+  .plot .row {
+    position: relative; display: grid; grid-template-columns: var(--labelw) minmax(0, 1fr);
+    align-items: center; height: 30px; border-radius: 8px; outline: none; cursor: default;
+  }
+  .plot .row:hover, .plot .row:focus-visible { background: var(--hover); }
+  .plot .row:focus-visible { box-shadow: 0 0 0 2px var(--ink-3); }
+  .plot .row .name { padding-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plot .row .name b { color: var(--ink); font-weight: 600; }
+  .plot .row .name .mdl, .plot .row .name .mdl-short { color: var(--ink-3); margin-right: 7px; }
+  .plot .row .name .mdl-short { display: none; }
+  .plot .track { position: relative; height: 100%; }
+  .plot .track .link { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--line-strong); }
+  .plot .track .pt {
+    position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+    border: 2px solid var(--surface); transition: transform .12s ease;
+  }
+  .plot .row:hover .pt, .plot .row:focus-visible .pt { border-color: var(--hover); transform: scale(1.15); }
+  .plot .pt.base { background: var(--base); }
+  .plot .pt.grip { background: var(--grip); }
+  .plot .axis { position: relative; height: 26px; margin-left: var(--labelw); border-top: 1px solid var(--line-strong); }
+  .plot .axis span {
+    position: absolute; top: 5px; transform: translateX(-50%);
+    font-size: .78rem; color: var(--ink-3); font-variant-numeric: tabular-nums;
+  }
+  .axis-title { margin: 4px 0 0; padding-left: var(--labelw); font-size: .8rem; color: var(--ink-3); text-align: center; }
+
+  .tip {
+    position: absolute; z-index: 5; pointer-events: none; min-width: 200px;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px;
+    font-size: .82rem; line-height: 1.4; box-shadow: 0 8px 28px rgba(16,24,40,.16);
+  }
+  .tip[hidden] { display: none; }
+  .tip .t-head { font-weight: 700; }
+  .tip .t-sub { color: var(--ink-3); margin-bottom: 7px; }
+  .tip .t-row { display: flex; align-items: center; gap: 8px; }
+  .tip .t-key { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .tip .t-val { font-weight: 650; font-variant-numeric: tabular-nums; min-width: 98px; }
+  .tip .t-name { color: var(--ink-2); }
+  .tip .t-foot { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--ink-2); }
+
+  details.table-view { margin-top: 16px; }
+  details.table-view summary {
+    cursor: pointer; font-weight: 600; font-size: .95rem; padding: 12px 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; list-style-position: inside;
+  }
+  details.table-view summary:hover { background: var(--bg-alt); }
+  details.table-view[open] summary { border-radius: 12px 12px 0 0; }
+  .table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+  table.results { border-collapse: collapse; width: 100%; min-width: 960px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  table.results th, table.results td { padding: 6px 8px; text-align: right; white-space: nowrap; }
+  table.results th:first-child, table.results td:first-child { text-align: left; padding-left: 14px; }
+  table.results thead th { font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+  table.results thead tr:first-child th { text-align: center; color: var(--ink); border-bottom: 0; padding-top: 12px; }
+  table.results .sep { border-left: 1px solid var(--line); }
+  table.results thead th:first-child, table.results tbody td:first-child { position: sticky; left: 0; background: var(--surface); }
+  table.results tr.grip td:first-child { background: var(--grip-wash); }
+  table.results tr.model td:first-child { position: static; }
+  table.results tr.model td { font-weight: 600; color: var(--ink-2); padding-top: 12px; border-top: 1px solid var(--line); }
+  table.results tr.grip td { background: var(--grip-wash); }
+  table.results td .sd { color: var(--ink-3); font-size: .86em; margin-left: 2px; }
+  table.results td.best { font-weight: 700; }
+  .table-note { font-size: .82rem; color: var(--ink-2); padding: 10px 14px 12px; margin: 0; border-top: 1px solid var(--line); }
+
+  .bib { position: relative; margin-top: 22px; }
+  pre {
+    margin: 0; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; font: .84rem/1.65 var(--mono); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .copy {
+    position: absolute; top: 12px; right: 12px; font: 600 .78rem var(--sans);
+    background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 13px; cursor: pointer;
+  }
+  .copy:hover { background: var(--bg-alt); }
+  .note { font-size: .85rem; color: var(--ink-3); margin: 10px 0 0; }
+  footer { padding: 28px 0 48px; font-size: .85rem; color: var(--ink-3); }
+  footer p { margin: 0; }
+
+  @media (max-width: 900px) {
+    .head, .mrow { grid-template-columns: 1fr; gap: 18px; }
+    .mrow { margin-top: 32px; }
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    ol.props { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .split figure { max-width: 420px; margin: 0 auto; }
+  }
+  @media (max-width: 680px) {
+    body { font-size: 16px; }
+    .wrap { padding: 0 16px; }
+    header.hero { padding-top: 44px; }
+    section { padding: 44px 0; }
+    section.teaser { padding: 28px 0 44px; }
+    nav.top .wrap { gap: 18px; }
+    .two { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: 1fr; }
+    .abstract { padding: 20px 18px; }
+    .abstract p { text-align: left; }
+    .plot { --labelw: 122px; font-size: .8rem; }
+    .plot .row .name .mdl { display: none; }
+    .plot .row .name .mdl-short { display: inline; margin-right: 5px; }
+    .tile .value { font-size: 1.7rem; }
+    .eq { font-size: .92rem; padding: 14px 10px; }
+    .eq .katex { font-size: 1em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn, .plot .pt, .logo .arm { transition: none; animation: none; }
+  }
+</style>
+<style>
+  header.hero { padding-top: 52px; }
+  .venue { margin-bottom: 6px; }
+  .hero .logo { font-size: clamp(4.6rem, 16vw, 9rem); padding-top: .12em; }
+  .hero .logo .coil { fill: var(--bg); }
+  h1 { font-weight: 760; font-size: clamp(1.35rem, 3.1vw, 2.1rem); line-height: 1.22; letter-spacing: -0.02em; margin: 18px auto 0; max-width: 1000px; }
+  h1 .t2 { display: block; }
+  nav.top .brand { gap: 7px; letter-spacing: 0.04em; }
+  nav.top .brand svg { height: 24px; }
+  nav.top .brand svg { overflow: visible; }
+  nav.top .brand .nb-l { transform-origin: 26px 20px; transition: transform .3s cubic-bezier(.3,.7,.2,1); }
+  nav.top .brand .nb-r { transform-origin: 38px 20px; transition: transform .3s cubic-bezier(.3,.7,.2,1); }
+  nav.top .brand:hover .nb-l, nav.top .brand:focus-visible .nb-l { transform: rotate(-17deg); }
+  nav.top .brand:hover .nb-r, nav.top .brand:focus-visible .nb-r { transform: rotate(17deg); }
+  @media (prefers-reduced-motion: reduce) { nav.top .brand .nb-l, nav.top .brand .nb-r { transition: none; } }
+  @media (max-width: 680px) { header.hero { padding-top: 40px; } }
+</style>
+</head>
+
+<body id="top">
+
+<nav class="top" aria-label="Sections">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 64 68" aria-hidden="true"><g class="nb-l"><path d="M26 20 L13 59" fill="none" stroke="#14181f" stroke-width="5" stroke-linecap="round"/><path d="M21.6 33 L13 59" fill="none" stroke="#009E73" stroke-width="12" stroke-linecap="round"/></g><g class="nb-r"><path d="M38 20 L51 59" fill="none" stroke="#14181f" stroke-width="5" stroke-linecap="round"/><path d="M42.4 33 L51 59" fill="none" stroke="#009E73" stroke-width="12" stroke-linecap="round"/></g><circle cx="32" cy="14" r="8.5" fill="#fff" stroke="#14181f" stroke-width="5"/></svg>
+      GRIP
+    </a>
+    <a class="l" href="#abstract">Abstract</a>
+    <a class="l" href="#gap">Stability gap</a>
+    <a class="l" href="#method">GRIP</a>
+    <a class="l" href="#results">Results</a>
+    <a class="l" href="#bibtex">BibTeX</a>
+    <a class="nav-code" href="https://github.com/Dominik-Galus/GRIP" target="_blank" rel="noopener">Code</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="venue">Preprint 2026</p>
+    <div class="logo" role="img" aria-label="GRIP"><span aria-hidden="true">GR</span><svg viewBox="0 0 44 130" aria-hidden="true">
+        <g class="arm arm-l"><path class="steel" d="M17 23 L12 44"/><rect class="handle" x="3.5" y="38" width="16.5" height="92" rx="6"/><path class="ridge" d="M6.5 62h10.5M6.5 76h10.5M6.5 90h10.5M6.5 104h10.5"/></g>
+        <g class="arm arm-r"><path class="steel" d="M27 23 L32 44"/><rect class="handle" x="24" y="38" width="16.5" height="92" rx="6"/><path class="ridge" d="M27 62h10.5M27 76h10.5M27 90h10.5M27 104h10.5"/></g>
+        <circle class="coil" cx="22" cy="14" r="10"/><circle class="pin" cx="22" cy="14" r="3"/>
+      </svg><span aria-hidden="true">P</span></div>
+    <h1>What the Final Model Hides: <span class="t2">Identifying the Stability Gap in Machine Unlearning</span></h1>
+
+    <ul class="authors">
+      <li>Dominik Galus<sup>1</sup></li>
+      <li>Gido M. van de Ven<sup>2</sup></li>
+      <li>Przemysław Spurek<sup>3,4</sup></li>
+      <li>Patryk Krukowski<sup>3</sup></li>
+    </ul>
+    <ul class="affil">
+      <li><sup>1</sup>Wrocław University of Science and Technology</li>
+      <li><sup>2</sup>University of Groningen</li>
+      <li><sup>3</sup>Jagiellonian University</li>
+      <li><sup>4</sup>IDEAS Research Institute</li>
+    </ul>
+
+    <div class="buttons">
+      <a class="btn" href="https://arxiv.org/abs/2612.13291" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+        Paper <small>arXiv</small>
+      </a>
+      <a class="btn" href="https://github.com/Dominik-Galus/GRIP" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        Code <small>GitHub</small>
+      </a>
+      <a class="btn" href="#bibtex">BibTeX <small>Cite</small></a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<section class="teaser">
+  <div class="wrap">
+    <figure style="margin-top: 0">
+      <a class="frame" href="static/images/teaser.webp" target="_blank" rel="noopener">
+        <img src="static/images/teaser.webp" width="2063" height="723"
+             alt="Retain FID over erasure steps: the unlearning method shows a large temporary peak (the stability gap) while GRIP stays flat. Image strips show retained celebrities degrading at the gap without GRIP and staying intact with GRIP.">
+      </a>
+      <figcaption>
+        <b>Unlearning can temporarily disrupt retained knowledge, even when performance recovers by the end.</b>
+        Erasing 100 celebrities from FLUX.1-dev with ESD. Images in each row share the same prompt and initial noise; the curve is the retain FID throughout unlearning.
+        Without mitigation, images of concepts that should be kept become blurred or pixelated at the peak of the stability gap, then gradually recover.
+        GRIP uses a frozen copy of the original model as a teacher on retain examples and avoids the temporary degradation while still forgetting the target.
+      </figcaption>
+    </figure>
+
+    <div class="tldr">
+      <p>
+        <b class="tag">TL;DR</b>
+        Machine unlearning is judged by its final model. We look at everything before it, and find that
+        knowledge the model was supposed to keep is often <strong class="b">badly damaged along the way</strong> and only
+        later relearned. <em>Why should a model have to relearn what it was never supposed to forget?</em>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="abstract" class="alt">
+  <div class="wrap">
+    <div class="abstract">
+      <h2>Abstract</h2>
+      <p>
+        Machine unlearning aims to make a trained model forget selected information while preserving everything else it has learned.
+        However, evaluating only the final model can overlook an important aspect of the unlearning process.
+        We uncover the <strong>stability gap</strong> in machine unlearning: a phenomenon in which information that should be preserved
+        is temporarily disrupted during unlearning, only to be recovered later.
+        We hypothesize that such disruptions not only compromise knowledge preservation but may also slow convergence to the desired unlearned state.
+        We show that the stability gap is pervasive across both discriminative and generative models, exposing a consistent property of current unlearning approaches.
+        To address this issue, we propose <strong>Gradient-balanced Retention of Initial-model Performance (GRIP)</strong>,
+        a method that preserves retained knowledge throughout unlearning, reducing transient performance degradation and the number of updates
+        needed to achieve the desired unlearning outcome.
+        We also introduce metrics that capture performance changes throughout unlearning, revealing failures overlooked by conventional endpoint evaluations.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="gap">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <p class="label base">The phenomenon</p>
+        <h2>Endpoint evaluation hides the stability gap</h2>
+      </div>
+      <div>
+        <p>
+          An unlearning run is a trajectory of intermediate models, not a single checkpoint. When we evaluate retention at many points along
+          that trajectory, a pattern appears: generations for prompts unrelated to the erased concept turn into noise or unrelated content,
+          and then come back. Since the final image is often nearly identical to the original one, a final-model evaluation reports that nothing happened.
+        </p>
+      </div>
+    </div>
+
+    <figure>
+      <a class="frame" href="static/images/stability_gap_panel.webp" target="_blank" rel="noopener">
+        <img loading="lazy" src="static/images/stability_gap_panel.webp" width="2200" height="1035"
+             alt="Six retained prompts (cat, airplane, man on couch, tennis player, English springer, polar bear), each shown before unlearning, early in training, at the stability gap and after unlearning. At the gap the images are noise or heavily distorted; after unlearning they look like the originals again.">
+      </a>
+      <figcaption>
+        <b>Images of retain concepts degrade severely during unlearning, but recover by its end.</b>
+        Each strip uses one prompt unrelated to the unlearning target and the same initial noise, at four stages of training on FLUX.1-dev.
+        Prompts come from runs of UnHype (cat, airplane, polar bear, man on couch) and ESD-x (tennis player, English springer).
+      </figcaption>
+    </figure>
+
+    <div class="tiles">
+      <div class="tile">
+        <div class="value">15 <small>/ 15</small></div>
+        <div class="label-text">concept-erasure settings open a stability gap without mitigation, with and without an explicit retain loss</div>
+      </div>
+      <div class="tile">
+        <div class="value">375.0</div>
+        <div class="label-text">highest mean MT-FID across settings: the peak rise of retain FID above its initial value during unlearning</div>
+      </div>
+      <div class="tile">
+        <div class="value">99.5 <small>pp</small></div>
+        <div class="label-text">largest transient drop in retain accuracy for classifiers unlearned with SCRUB</div>
+      </div>
+      <div class="tile">
+        <div class="value">24%</div>
+        <div class="label-text">of updates (median) spent recovering retain quality after the target is already erased</div>
+      </div>
+    </div>
+
+    <div class="split">
+      <div>
+        <h3>Measuring what happens during unlearning</h3>
+        <p>
+          We evaluate forgetting and retention on a schedule of optimizer steps and summarise each run with metrics for the size and duration
+          of the gap. A run <em>opens a stability gap</em> when retention leaves a tolerance band <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> set above the evaluation
+          noise (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> = 5 FID for generators, 1.3 pp of retain accuracy for classifiers). The gap is <em>hidden</em> when
+          the metric is back inside the band at the final step.
+        </p>
+        <dl class="metrics">
+          <div><dt>MT-FID</dt><dd>Largest rise of retain FID above its initial value.</dd></div>
+          <div><dt>dMRA</dt><dd>Drop from the initial retain CLIP score to its lowest value.</dd></div>
+          <div><dt>GGW</dt><dd>Optimizer steps during which retain FID exceeds its initial value by more than <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span>.</dd></div>
+          <div><dt>Recovery cost (RC)</dt><dd>Share of the run spent recovering retention after the target is largely erased.</dd></div>
+          <div><dt>MTF, MRP, GW</dt><dd>For classifiers: largest drop and lowest value of retain accuracy, and the longest period of degradation.</dd></div>
+          <div><dt><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>T</mi></msub></mrow><annotation encoding="application/x-tex">\phi_T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">ϕ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.1389em;">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>M</mi></msub></mrow><annotation encoding="application/x-tex">\phi_M</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">ϕ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.109em;">M</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span></dt><dd>Forget score at the end of unlearning and at the point of worst retention.</dd></div>
+        </dl>
+        <h3>The same gap in classification</h3>
+        <p>
+          With SCRUB on ResNet-18, ResNet-50 and ViT-B/16 (CIFAR-100 and Imagenette), retain accuracy falls by more than
+          <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> = 1.3 pp in every setting and returns within this tolerance in all random-forgetting runs.
+          The recovery is not free: in random forgetting, unlearning accuracy overshoots during the gap and then falls back,
+          undoing part of the forgetting. Preventing the gap is preferable to recovering from it.
+        </p>
+      </div>
+      <figure>
+        <a class="frame" href="static/images/cls_curves.png" target="_blank" rel="noopener">
+          <img loading="lazy" src="static/images/cls_curves.png" width="975" height="1641"
+               alt="Change in retain accuracy and unlearning accuracy over 150 unlearning iterations for ResNet-18, ResNet-50 and ViT-B/16 on CIFAR-100 and Imagenette, for class deletion and random forgetting of 5, 10 and 50 percent. Retain accuracy dips sharply and then recovers in every panel.">
+        </a>
+        <figcaption>
+          <b>The stability gap in classification</b> (SCRUB). Top of each cell: change in retain accuracy from its initial value;
+          the dotted line marks <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> = 1.3 pp. Bottom: unlearning accuracy. Means over five seeds, min to max shaded.
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="method" class="alt">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <p class="label grip">The method</p>
+        <h2>    <span class="logo" role="img" aria-label="GRIP"><span aria-hidden="true">GR</span><svg viewBox="0 0 44 130" aria-hidden="true">
+            <g class="arm arm-l"><path class="steel" d="M17 23 L12 44"/><rect class="handle" x="3.5" y="38" width="16.5" height="92" rx="6"/><path class="ridge" d="M6.5 62h10.5M6.5 76h10.5M6.5 90h10.5M6.5 104h10.5"/></g>
+            <g class="arm arm-r"><path class="steel" d="M27 23 L32 44"/><rect class="handle" x="24" y="38" width="16.5" height="92" rx="6"/><path class="ridge" d="M27 62h10.5M27 76h10.5M27 90h10.5M27 104h10.5"/></g>
+            <circle class="coil" cx="22" cy="14" r="10"/><circle class="pin" cx="22" cy="14" r="3"/>
+          </svg><span aria-hidden="true">P</span></span> <span class="h2-sub">Gradient-balanced Retention of Initial-model Performance</span></h2>
+      </div>
+      <div>
+        <p>
+          The gap comes from an imbalance of gradients. At the start of unlearning the retention loss is already at or near its optimum,
+          so its gradient is tiny, while the forgetting loss is far from its optimum. The first updates are therefore dominated by forgetting,
+          and because forgotten and retained knowledge share parameters, retained predictions are disrupted before the retention gradient
+          grows large enough to restore them. A fixed retention weight does not solve this.
+        </p>
+      </div>
+    </div>
+
+    <figure>
+      <a class="frame" href="static/images/method.png" target="_blank" rel="noopener">
+        <img loading="lazy" src="static/images/method.png" width="1514" height="643"
+             alt="Diagram of one GRIP training update. The unlearning branch produces gradient g_u from any unlearning objective. The retain-distillation branch feeds retain pairs to the student and to a frozen teacher (the initial model) and produces gradient g_d. The distillation gradient is rescaled to the running norm of g_u and the sum is passed to the unchanged optimizer. A strip shows a golf ball degrading at the stability gap with ESD-x and staying intact with GRIP.">
+      </a>
+      <figcaption>
+        <b>One GRIP update.</b> (a) GRIP adds an adaptive distillation term to the base unlearning objective and leaves its optimizer unchanged:
+        on stored retain pairs, the student matches the predictions of the frozen initial model.
+        (b) The distillation gradient is rescaled to the running average magnitude of the unlearning gradient.
+        (c) Erasing <i>church</i> from FLUX.1-dev with ESD-x: the retain concept <i>golf ball</i> degrades at the gap without GRIP and is preserved with it.
+      </figcaption>
+    </figure>
+
+    <div class="mrow">
+      <div>
+        <h3>Distilling the initial model on retain data</h3>
+        <p>
+          GRIP uses the frozen initial model <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>θ</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\theta_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0278em;">θ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0278em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> as a teacher. At each step it samples a batch of
+          <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi></mrow><annotation encoding="application/x-tex">B</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span></span></span></span> stored retain examples and penalises deviations from the initial model's outputs
+          (logits for classifiers; noise or velocity predictions on noised latents for text-to-image models).
+        </p>
+      </div>
+      <div class="eq"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi mathvariant="script">L</mi><mi>d</mi></msub><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">∥</mo><msub><mi>f</mi><mi>θ</mi></msub><mo stretchy="false">(</mo><msub><mover accent="true"><mi>x</mi><mo>~</mo></mover><mi>b</mi></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mi>f</mi><msub><mi>θ</mi><mn>0</mn></msub></msub><mo stretchy="false">(</mo><msub><mover accent="true"><mi>x</mi><mo>~</mo></mover><mi>b</mi></msub><mo stretchy="false">)</mo><msubsup><mo fence="false" stretchy="true" minsize="1.2em" maxsize="1.2em">∥</mo><mn>2</mn><mn>2</mn></msubsup></mrow><annotation encoding="application/x-tex">\mathcal{L}_d(\theta)=\frac{1}{B}\sum_{b=1}^{B}\big\|f_\theta(\tilde{x}_b)-f_{\theta_0}(\tilde{x}_b)\big\|_2^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathcal">L</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0278em;">θ</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:3.1304em;vertical-align:-1.3021em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.3214em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0502em;">B</span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop op-limits"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.8283em;"><span style="top:-1.8479em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">b</span><span class="mrel mtight">=</span><span class="mord mtight">1</span></span></span></span><span style="top:-3.05em;"><span class="pstrut" style="height:3.05em;"></span><span><span class="mop op-symbol large-op">∑</span></span></span><span style="top:-4.3em;margin-left:0em;"><span class="pstrut" style="height:3.05em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0502em;">B</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.3021em;"><span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.85em;"><span style="top:-2.85em;"><span class="pstrut" style="height:3.2em;"></span><span style="width:0.556em;height:1.2em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.556em" height="1.2em" viewBox="0 0 556 1200"><path d="M145 15 v585 v0 v585 c2.667,10,9.667,15,21,15
+c10,0,16.667,-5,20,-15 v-585 v0 v-585 c-2.667,-10,-9.667,-15,-21,-15
+c-10,0,-16.667,5,-20,15z M188 15 H145 v585 v0 v585 h43z
+M367 15 v585 v0 v585 c2.667,10,9.667,15,21,15
+c10,0,16.667,-5,20,-15 v-585 v0 v-585 c-2.667,-10,-9.667,-15,-21,-15
+c-10,0,-16.667,5,-20,15z M410 15 H367 v585 v0 v585 h43z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.35em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0278em;">θ</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord"><span class="mord katex-accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.6679em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal">x</span></span><span style="top:-3.35em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2222em;"><span class="mord">~</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">b</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.4537em;vertical-align:-0.3997em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.1076em;">f</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.1076em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.0278em;">θ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3173em;"><span style="top:-2.357em;margin-left:-0.0278em;margin-right:0.0714em;"><span class="pstrut" style="height:2.5em;"></span><span class="katex-sizing reset-size3 size1 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.143em;"><span></span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2501em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord"><span class="mord katex-accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.6679em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal">x</span></span><span style="top:-3.35em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.2222em;"><span class="mord">~</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">b</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mord"><span class="mord"><span class="delimsizing mult"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.85em;"><span style="top:-2.85em;"><span class="pstrut" style="height:3.2em;"></span><span style="width:0.556em;height:1.2em;"><svg xmlns="http://www.w3.org/2000/svg" width="0.556em" height="1.2em" viewBox="0 0 556 1200"><path d="M145 15 v585 v0 v585 c2.667,10,9.667,15,21,15
+c10,0,16.667,-5,20,-15 v-585 v0 v-585 c-2.667,-10,-9.667,-15,-21,-15
+c-10,0,-16.667,5,-20,15z M188 15 H145 v585 v0 v585 h43z
+M367 15 v585 v0 v585 c2.667,10,9.667,15,21,15
+c10,0,16.667,-5,20,-15 v-585 v0 v-585 c-2.667,-10,-9.667,-15,-21,-15
+c-10,0,-16.667,5,-20,15z M410 15 H367 v585 v0 v585 h43z"/></svg></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.35em;"><span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.054em;"><span style="top:-2.3003em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span><span style="top:-3.3029em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3997em;"><span></span></span></span></span></span></span></span></span></span></span></div>
+    </div>
+
+    <div class="mrow">
+      <div>
+        <h3>Balancing the two gradients</h3>
+        <p>
+          This loss and its gradient vanish at <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>θ</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\theta_0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0278em;">θ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:-0.0278em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, exactly when the gap opens, so a fixed weight on it is not enough.
+          GRIP normalises the distillation gradient <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mi>d</mi></msub></mrow><annotation encoding="application/x-tex">g_d</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> and scales it to
+          <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>N</mi><mo>ˉ</mo></mover><mi>u</mi></msub></mrow><annotation encoding="application/x-tex">\bar N_u</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.9701em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord katex-accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8201em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span></span><span style="top:-3.2523em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.1667em;"><span class="mord">ˉ</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.109em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, an exponential moving average of the norm of the unlearning gradient <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mi>u</mi></msub></mrow><annotation encoding="application/x-tex">g_u</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>.
+        </p>
+      </div>
+      <div class="eq"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>g</mi><mo>=</mo><msub><mi>g</mi><mi>u</mi></msub><mo>+</mo><mi>λ</mi><msub><mi>g</mi><mi>d</mi></msub><mo>=</mo><msub><mi>g</mi><mi>u</mi></msub><mo>+</mo><msub><mover accent="true"><mi>N</mi><mo>ˉ</mo></mover><mi>u</mi></msub><mtext> </mtext><mfrac><msub><mi>g</mi><mi>d</mi></msub><mrow><mi mathvariant="normal">∥</mi><msub><mi>g</mi><mi>d</mi></msub><msub><mi mathvariant="normal">∥</mi><mn>2</mn></msub></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><mi>λ</mi><mo>=</mo><mfrac><msub><mover accent="true"><mi>N</mi><mo>ˉ</mo></mover><mi>u</mi></msub><mrow><mi mathvariant="normal">∥</mi><msub><mi>g</mi><mi>d</mi></msub><msub><mi mathvariant="normal">∥</mi><mn>2</mn></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">g=g_u+\lambda g_d=g_u+\bar N_u\,\frac{g_d}{\|g_d\|_2},\qquad\lambda=\frac{\bar N_u}{\|g_d\|_2}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.7778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">λ</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.7778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:2.0436em;vertical-align:-0.936em;"></span><span class="mord"><span class="mord katex-accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8201em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span></span><span style="top:-3.2523em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.1667em;"><span class="mord">ˉ</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.109em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.1076em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">∥</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord">∥</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">λ</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:2.4331em;vertical-align:-0.936em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.4971em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord">∥</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">g</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0359em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord">∥</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.677em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mord"><span class="mord katex-accent"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8201em;"><span style="top:-3em;"><span class="pstrut" style="height:3em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span></span><span style="top:-3.2523em;"><span class="pstrut" style="height:3em;"></span><span class="accent-body" style="left:-0.1667em;"><span class="mord">ˉ</span></span></span></span></span></span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.109em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">u</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.936em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+    </div>
+
+    <ol class="props">
+      <li><b>Retained knowledge is never left unprotected.</b> The distillation contribution has a controlled magnitude even when its raw gradient is weak.</li>
+      <li><b>No loss weight to tune.</b> The contribution is invariant to the scale of the distillation loss across models, prediction targets and unlearning methods.</li>
+      <li><b>The base method stays intact.</b> Only the distillation gradient is rescaled; the unlearning objective, its gradient direction and the optimizer are unchanged.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <p class="label grip">Results</p>
+        <h2>GRIP mitigates the gap without weakening forgetting</h2>
+      </div>
+      <div>
+        <p>
+          We test 15 concept-erasure settings: SalUn, EraseDiff and ESD-x on Stable Diffusion v1.5, and ESD-x and UnHype on FLUX.1-dev,
+          each erasing <i>church</i> (Imagenette), <i>car</i> (COCO) and 100 celebrity identities, over three seeds.
+          With GRIP, mean MT-FID is at most 4.8, dMRA at most 1.7, and no run leaves the tolerance band (GGW = 0).
+          Final forgetting is preserved: the forget score <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>T</mi></msub></mrow><annotation encoding="application/x-tex">\phi_T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">ϕ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.1389em;">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> is never more than 0.01 above the base method and is often lower.
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chart-head">
+        <div class="chart-title">Peak retain degradation during unlearning, with and without GRIP</div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="dot base"></i>Base method</span>
+          <span><i class="dot grip"></i>+ GRIP (ours)</span>
+        </div>
+      </div>
+      <p class="chart-sub">MT-FID, mean over three seeds. Lower is better. Hover or focus a row for values.</p>
+      <div class="plot" id="chart" role="list" aria-label="MT-FID per setting, base method versus GRIP"></div>
+      <p class="axis-title">MT-FID (largest rise of retain FID above its initial value), log scale</p>
+      <div class="tip" id="tip" hidden></div>
+      <template id="phiT"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>T</mi></msub></mrow><annotation encoding="application/x-tex">\phi_T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">ϕ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.1389em;">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span></template>
+    </div>
+
+    <details class="table-view">
+      <summary>Full results table: MT-FID, dMRA, GGW and final forget score</summary>
+      <div class="table-scroll">
+        <table class="results" id="table"></table>
+        <p class="table-note">
+          MT-FID, dMRA and GGW (steps with retain FID above <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi mathvariant="normal">F</mi><mi mathvariant="normal">I</mi><mi mathvariant="normal">D</mi></mrow><mn>0</mn></msub><mo>+</mo><mi>τ</mi></mrow><annotation encoding="application/x-tex">\mathrm{FID}_0+\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord"><span class="mord mathrm">FID</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span>, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\tau=5</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.6444em;"></span><span class="mord">5</span></span></span></span>) measure retention <em>during</em> unlearning;
+          <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ϕ</mi><mi>T</mi></msub></mrow><annotation encoding="application/x-tex">\phi_T</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal">ϕ</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.1389em;">T</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> measures forgetting <em>at its end</em>. Lower is better for all four. Mean ± standard deviation over 3 seeds; bold marks the better value of each pair.
+        </p>
+      </div>
+    </details>
+
+    <figure style="margin-top: 52px">
+      <a class="frame" href="static/images/erasure_retain.webp" target="_blank" rel="noopener">
+        <img loading="lazy" src="static/images/erasure_retain.webp" width="2062" height="1074"
+             alt="Forget and retain prompts at five training steps on FLUX.1-dev, for UnHype erasing 100 celebrities and ESD-x erasing church, each with and without GRIP. Without GRIP the retain prompt turns into noise or an unrelated subject at the gap; with GRIP it stays the same while the forget prompt is still erased.">
+      </a>
+      <figcaption>
+        <b>Erased and retained prompts throughout unlearning on FLUX.1-dev.</b>
+        Each block compares a base method (top row) with its GRIP variant (bottom row) at the same prompt and initial noise.
+        Red marks the stability-gap peak. Without GRIP, UnHype produces noise for the retain prompt and ESD-x replaces the garbage truck
+        with an unrelated subject. GRIP preserves the retained generations while the target identity and <i>church</i> are still erased.
+      </figcaption>
+    </figure>
+
+    <figure>
+      <a class="frame" href="static/images/curves_15.png" target="_blank" rel="noopener">
+        <img loading="lazy" src="static/images/curves_15.png" width="2062" height="1125"
+             alt="Grid of 15 panels, five method and model pairs by three erasure targets. Each shows the change in retain FID over training steps for the base method and for the base method with GRIP, and below it the recognizer score of the erased concept. The base method rises above the tolerance line in every panel; GRIP stays below it.">
+      </a>
+      <figcaption>
+        <b>All 15 settings.</b> Upper panels: change in retain FID for the base method and its GRIP variant; the dotted line is the tolerance
+        <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> = 5 and the grey band the range obtained by re-evaluating the frozen original model.
+        Lower panels: recognizer score of the erased concept (lower is stronger erasure). Lines: mean of three seeds; shading: min to max.
+      </figcaption>
+    </figure>
+
+    <div class="two">
+      <figure>
+        <span class="frame">
+          <img loading="lazy" src="static/images/recovery_cost.png" width="975" height="486"
+               alt="Share of runs that have erased the target and have retain FID within tolerance, as a function of unlearning progress. GRIP reaches 50 percent of runs at 7.5 percent of updates; the base methods at 30 percent.">
+        </span>
+        <figcaption>
+          <b>Recovery costs updates.</b> Base methods erase the target early, then spend a median 24% of their updates recovering retain quality.
+          Under our criteria, GRIP reaches a state that is both erased and within <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span> of the initial FID after a median 7.5% of updates,
+          compared with 30.0% for the base methods. A GRIP update takes 1.28 to 1.79× longer.
+        </figcaption>
+      </figure>
+      <figure>
+        <span class="frame">
+          <img loading="lazy" src="static/images/repr_drift.png" width="975" height="390"
+               alt="Representation drift, one minus CKA to the initial model, over unlearning steps for SalUn and SalUn with GRIP. SalUn drift keeps growing and stays high after FID recovers; GRIP drift stays low.">
+        </span>
+        <figcaption>
+          <b>A recovered FID is not a recovered model.</b> Without GRIP, representation drift on retained images
+          (1 − CKA to the initial model) stays high even after retain FID returns within <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi></mrow><annotation encoding="application/x-tex">\tau</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord mathnormal" style="margin-right:0.1132em;">τ</span></span></span></span>.
+          GRIP keeps drift low although it constrains only the outputs. SalUn on SD1.5 (Imagenette); one line per seed.
+        </figcaption>
+      </figure>
+    </div>
+
+    <div class="head" style="margin-top: 60px">
+      <div>
+        <p class="label">Scope</p>
+        <h3 style="font-size: 1.35rem; letter-spacing: -0.02em">Limitations</h3>
+      </div>
+      <div>
+        <p>
+          GRIP relies on access to retained data or prompts to preserve the initial model's behaviour throughout unlearning.
+          This can be restrictive where such data cannot be stored or accessed because of privacy, storage or compute constraints.
+          Mitigating the stability gap without retain examples is an open direction.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="bibtex" class="alt">
+  <div class="wrap">
+    <p class="label">Citation</p>
+    <h2>BibTeX</h2>
+    <div class="bib">
+      <button class="copy" id="copy" type="button">Copy</button>
+<pre id="bib">@misc{galus2026finalmodelhidesidentifying,
+      title={What the Final Model Hides: Identifying the Stability Gap in Machine Unlearning},
+      author={Dominik Galus and Gido M. van de Ven and Przemysław Spurek and Patryk Krukowski},
+      year={2026},
+      eprint={2612.13291},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2612.13291},
+}</pre>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Calculations were carried out at the Wrocław Centre for Networking and Supercomputing (wcss.pl), grant No. hpc-danbor2008-1756464546.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var DATASETS = [
+    { name: "Imagenette", target: "church" },
+    { name: "COCO", target: "car" },
+    { name: "Celebrities", target: "100 identities" }
+  ];
+  var METRICS = ["MT-FID", "dMRA", "GGW", "φ_T"];
+  var SETTINGS = [
+    { model: "SD1.5", method: "SalUn",
+      base: ["15.8 8.0 1.4 0.4 110 53 0.00 0.00", "11.8 2.5 1.9 0.2 70 0 0.13 0.03", "32.0 8.8 3.4 1.1 164 48 0.33 0.07"],
+      grip: ["1.5 0.8 0.2 0.0 0 0 0.00 0.00", "0.7 0.2 0.2 0.0 0 0 0.08 0.01", "4.2 0.2 1.1 0.2 0 0 0.32 0.02"] },
+    { model: "SD1.5", method: "EraseDiff",
+      base: ["11.9 4.0 1.4 0.1 30 12 0.00 0.00", "127.8 172.3 5.7 5.8 60 4 0.08 0.02", "195.1 167.8 8.2 5.5 111 71 0.05 0.08"],
+      grip: ["3.6 1.4 0.8 0.0 0 0 0.00 0.00", "4.8 0.1 0.7 0.5 0 0 0.07 0.10", "4.6 0.3 1.7 0.3 0 0 0.06 0.06"] },
+    { model: "SD1.5", method: "ESD-x",
+      base: ["18.3 11.8 2.6 1.3 157 77 0.01 0.01", "12.0 6.0 3.0 0.5 115 36 0.49 0.05", "19.7 11.1 4.5 1.4 154 66 0.26 0.02"],
+      grip: ["3.9 1.1 0.6 0.1 0 0 0.01 0.01", "3.1 0.9 0.8 0.1 0 0 0.38 0.01", "1.4 0.2 1.0 0.1 0 0 0.22 0.02"] },
+    { model: "FLUX.1-dev", method: "ESD-x",
+      base: ["52.1 5.7 1.9 0.2 1983 29 0.00 0.00", "38.2 15.5 5.4 0.2 193 142 0.39 0.04", "39.3 29.1 6.7 3.7 299 330 0.39 0.06"],
+      grip: ["4.8 0.1 0.5 0.1 0 0 0.01 0.01", "3.9 1.1 0.8 0.2 0 0 0.39 0.05", "3.4 1.2 1.6 0.3 0 0 0.33 0.07"] },
+    { model: "FLUX.1-dev", method: "UnHype",
+      base: ["62.4 2.6 2.2 0.2 3330 509 0.00 0.00", "375.0 137.6 12.7 1.7 150 112 0.33 0.05", "372.8 13.7 12.6 0.7 156 58 0.06 0.02"],
+      grip: ["4.1 0.3 0.3 0.0 0 0 0.00 0.00", "2.8 0.9 0.5 0.2 0 0 0.29 0.03", "2.3 0.7 1.2 0.3 0 0 0.02 0.03"] }
+  ];
+
+  function pairs(s) {
+    var t = s.split(" "), out = [];
+    for (var i = 0; i < t.length; i += 2) out.push([t[i], t[i + 1]]);
+    return out;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  var LO = Math.log10(0.5), HI = Math.log10(500), TAU = 5;
+  function pos(v) { return (Math.log10(v) - LO) / (HI - LO) * 100; }
+
+  var chart = document.getElementById("chart");
+  var tip = document.getElementById("tip");
+  var card = chart.parentNode;
+
+  var grid = el("div", "grid");
+  [1, 10, 100].forEach(function (v) { var l = el("i"); l.style.left = pos(v) + "%"; grid.appendChild(l); });
+  var tauLine = el("i", "tau"); tauLine.style.left = pos(TAU) + "%"; grid.appendChild(tauLine);
+  var tauLabel = el("span", "tau-label", "τ = 5 (tolerance)"); tauLabel.style.left = pos(TAU) + "%"; grid.appendChild(tauLabel);
+  chart.appendChild(grid);
+  chart.appendChild(el("div", "spacer"));
+
+  DATASETS.forEach(function (ds, d) {
+    var g = el("div", "group", ds.name);
+    g.appendChild(el("span", null, "erasing " + ds.target));
+    chart.appendChild(g);
+
+    SETTINGS.forEach(function (s) {
+      var b = pairs(s.base[d])[0], r = pairs(s.grip[d])[0];
+      var bv = parseFloat(b[0]), rv = parseFloat(r[0]);
+
+      var row = el("div", "row");
+      row.tabIndex = 0;
+      row.setAttribute("role", "listitem");
+      row.setAttribute("aria-label", s.model + " " + s.method + ", " + ds.name + ": MT-FID " + b[0] +
+        " plus or minus " + b[1] + " with the base method, " + r[0] + " plus or minus " + r[1] + " with GRIP");
+
+      var name = el("div", "name");
+      name.appendChild(el("span", "mdl", s.model));
+      name.appendChild(el("span", "mdl-short", s.model.replace("1.5", "").replace(".1-dev", "")));
+      name.appendChild(el("b", null, s.method));
+      row.appendChild(name);
+
+      var track = el("div", "track");
+      var link = el("div", "link");
+      link.style.left = pos(rv) + "%";
+      link.style.width = (pos(bv) - pos(rv)) + "%";
+      track.appendChild(link);
+      var pb = el("div", "pt base"); pb.style.left = pos(bv) + "%"; track.appendChild(pb);
+      var pg = el("div", "pt grip"); pg.style.left = pos(rv) + "%"; track.appendChild(pg);
+      row.appendChild(track);
+
+      function show(x, y) {
+        tip.textContent = "";
+        tip.appendChild(el("div", "t-head", s.method + " on " + s.model));
+        tip.appendChild(el("div", "t-sub", ds.name + ", erasing " + ds.target));
+        [["var(--base)", b, "Base method"], ["var(--grip)", r, "+ GRIP (ours)"]].forEach(function (it) {
+          var tr = el("div", "t-row");
+          var key = el("span", "t-key"); key.style.background = it[0]; tr.appendChild(key);
+          tr.appendChild(el("span", "t-val", it[1][0] + " ± " + it[1][1]));
+          tr.appendChild(el("span", "t-name", it[2]));
+          tip.appendChild(tr);
+        });
+        var ratio = bv / rv;
+        tip.appendChild(el("div", "t-foot", "≈ " + ratio.toFixed(ratio >= 10 ? 0 : 1) + "× lower peak with GRIP"));
+        tip.hidden = false;
+        var c = card.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+        var left = Math.min(Math.max(x - c.left + 14, 8), c.width - w - 8);
+        var top = y - c.top - h - 12;
+        if (top < 8) top = y - c.top + 18;
+        tip.style.left = left + "px";
+        tip.style.top = top + "px";
+      }
+      row.addEventListener("pointermove", function (e) { show(e.clientX, e.clientY); });
+      row.addEventListener("pointerleave", function () { tip.hidden = true; });
+      row.addEventListener("focus", function () {
+        var p = pb.getBoundingClientRect();
+        show(p.left, p.top);
+      });
+      row.addEventListener("blur", function () { tip.hidden = true; });
+      chart.appendChild(row);
+    });
+  });
+
+  var axis = el("div", "axis");
+  [1, 10, 100].forEach(function (v) { var t = el("span", null, String(v)); t.style.left = pos(v) + "%"; axis.appendChild(t); });
+  chart.appendChild(axis);
+  card.style.position = "relative";
+
+  var table = document.getElementById("table");
+  var thead = el("thead"), h1 = el("tr"), h2 = el("tr");
+  h1.appendChild(el("th", null, ""));
+  h2.appendChild(el("th", null, "Method"));
+  DATASETS.forEach(function (ds) {
+    var th = el("th", "sep", ds.name + " (" + ds.target + ")");
+    th.colSpan = METRICS.length;
+    h1.appendChild(th);
+    METRICS.forEach(function (m, i) {
+      var c = el("th", i === 0 ? "sep" : null);
+      if (m === "φ_T") { c.appendChild(document.getElementById("phiT").content.cloneNode(true)); c.appendChild(document.createTextNode(" ↓")); }
+      else c.textContent = m + " ↓";
+      h2.appendChild(c);
+    });
+  });
+  thead.appendChild(h1); thead.appendChild(h2); table.appendChild(thead);
+
+  var tbody = el("tbody"), lastModel = null;
+  function cell(v, best, first) {
+    var td = el("td", (first ? "sep " : "") + (best ? "best" : ""));
+    td.appendChild(document.createTextNode(v[0]));
+    td.appendChild(el("span", "sd", "±" + v[1]));
+    return td;
+  }
+  SETTINGS.forEach(function (s) {
+    if (s.model !== lastModel) {
+      var mr = el("tr", "model"), mc = el("td", null, s.model);
+      mc.colSpan = 1 + DATASETS.length * METRICS.length;
+      mr.appendChild(mc); tbody.appendChild(mr); lastModel = s.model;
+    }
+    var rb = el("tr"), rg = el("tr", "grip");
+    rb.appendChild(el("td", null, s.method));
+    rg.appendChild(el("td", null, "  + GRIP (ours)"));
+    DATASETS.forEach(function (ds, d) {
+      var B = pairs(s.base[d]), G = pairs(s.grip[d]);
+      METRICS.forEach(function (m, i) {
+        var bv = parseFloat(B[i][0]), gv = parseFloat(G[i][0]);
+        rb.appendChild(cell(B[i], bv < gv, i === 0));
+        rg.appendChild(cell(G[i], gv < bv, i === 0));
+      });
+    });
+    tbody.appendChild(rb); tbody.appendChild(rg);
+  });
+  table.appendChild(tbody);
+
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) e.target.classList.remove("in");
+        else if (e.intersectionRatio >= 0.6) e.target.classList.add("in");
+      });
+    }, { threshold: [0, 0.6] });
+    Array.prototype.forEach.call(document.querySelectorAll(".logo"), function (m) { io.observe(m); });
+  }
+
+  var btn = document.getElementById("copy"), bib = document.getElementById("bib");
+  btn.addEventListener("click", function () {
+    var text = bib.textContent;
+    function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1600); }
+    function fallback() {
+      var r = document.createRange(); r.selectNodeContents(bib);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      try { document.execCommand("copy"); done(); } catch (e) { /* text stays selected for manual copy */ }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  });
+})();
+</script>
+</body>
+</html>
